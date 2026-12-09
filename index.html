@@ -1,0 +1,44 @@
+async function loginWithSSO() {
+  // 1. Verificar si se abrió con doble clic (file://) en lugar de servidor web
+  if (window.location.protocol === 'file:') {
+    alert('Error de protocolo: Microsoft Entra ID no permite iniciar sesión abriendo el archivo con doble clic (file://). Ábrelo usando Live Server (http://localhost) o un servidor HTTPS.');
+    return;
+  }
+
+  // 2. Verificar si la librería de Microsoft cargó desde internet
+  if (!window.msal || !window.msal.PublicClientApplication) {
+    alert('Error de red: No se pudo cargar la librería de Microsoft (msal-browser). Verifica tu conexión a internet o si un firewall bloquea alcdn.msauth.net.');
+    return;
+  }
+
+  if (!navigator.onLine) {
+    showFriendlyNotice('Sin conexión a internet. Conéctese a la red para iniciar sesión con Microsoft Entra ID.', 'danger');
+    return;
+  }
+
+  if (!STATE.m365Config.clientId) {
+    const panel = document.getElementById('ssoSetupPanel');
+    if (panel) panel.style.display = 'block';
+    showFriendlyNotice('Ingrese primero el Application (Client) ID de Microsoft Entra ID / Azure.', 'warning');
+    return;
+  }
+
+  try {
+    msalClientInstance = createMsalInstance();
+    if (typeof msalClientInstance.initialize === 'function') {
+      await msalClientInstance.initialize();
+    }
+
+    const loginResponse = await msalClientInstance.loginPopup({
+      scopes: SSO_SCOPES,
+      prompt: 'select_account'
+    });
+
+    await handleSuccessfulSsoToken(loginResponse);
+    showFriendlyNotice(`Sesión SSO iniciada como ${STATE.m365Account.name}.`, 'success');
+  } catch (err) {
+    console.error('Detalle error SSO:', err);
+    const msg = (err && err.message) ? err.message : 'No fue posible completar el inicio de sesión SSO con Microsoft.';
+    alert(`Error al iniciar sesión con Microsoft:\n${msg}`);
+  }
+}
